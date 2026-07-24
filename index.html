@@ -1,0 +1,1715 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Cargo Copter</title>
+  <style>
+    :root{
+      --bg:#050706;
+      --panel:#0a0f0c;
+      --ink:#d9ffe5;
+      --dim:#6f9f7b;
+      --glow:#9effb8;
+      --warn:#ffd27a;
+      --danger:#ff8f8f;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink)}
+    body{
+      font-family:"Courier New",Consolas,monospace;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:
+        radial-gradient(circle at center, rgba(30,70,40,.18), transparent 58%),
+        repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px),
+        #030504;
+    }
+    #shell{
+      width:min(1200px,100vw);
+      height:min(760px,100vh);
+      display:grid;
+      grid-template-rows:auto 1fr auto;
+      border:1px solid #31583a;
+      background:#050806;
+      box-shadow:0 0 34px rgba(100,255,140,.12), inset 0 0 30px rgba(0,0,0,.8);
+      position:relative;
+    }
+    header,footer{
+      padding:10px 14px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      background:#09100b;
+      border-color:#294a31;
+      color:var(--dim);
+      font-size:13px;
+      letter-spacing:.06em;
+    }
+    header{border-bottom:1px solid #294a31}
+    footer{border-top:1px solid #294a31;flex-wrap:wrap}
+    .title{color:var(--glow);font-weight:bold;text-shadow:0 0 8px rgba(158,255,184,.4)}
+    .stats{display:flex;gap:18px;flex-wrap:wrap}
+    .stats b{color:var(--ink)}
+    #playArea{
+      min-height:0;
+      display:grid;
+      grid-template-areas:"left game right";
+      grid-template-columns:clamp(118px,16vw,178px) minmax(0,1fr) clamp(126px,17vw,188px);
+      overflow:hidden;
+    }
+    #wrap{
+      grid-area:game;
+      position:relative;
+      min-width:0;
+      min-height:0;
+      border-inline:1px solid #294a31;
+    }
+    canvas{
+      width:100%;
+      height:100%;
+      display:block;
+      image-rendering:pixelated;
+      background:#030504;
+      touch-action:none;
+    }
+    .screen-controls{
+      min-width:0;
+      min-height:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      user-select:none;
+      -webkit-user-select:none;
+      touch-action:none;
+      background:
+        repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 4px),
+        #08100b;
+    }
+    #leftControls{
+      grid-area:left;
+      border-right:1px solid #294a31;
+    }
+    #rightControls{
+      grid-area:right;
+      border-left:1px solid #294a31;
+      flex-direction:column;
+      gap:14px;
+      padding:12px;
+    }
+    #shell.controls-off #playArea{
+      grid-template-areas:"game";
+      grid-template-columns:minmax(0,1fr);
+    }
+    #shell.controls-off .screen-controls{display:none}
+    #shell.controls-off #wrap{border-inline:0}
+    .control-caption{
+      color:var(--dim);
+      font-size:11px;
+      letter-spacing:.08em;
+      text-align:center;
+    }
+    .joystick{
+      --joy-size:clamp(96px,12vw,142px);
+      width:var(--joy-size);
+      height:var(--joy-size);
+      position:relative;
+      border:2px solid #4c7657;
+      border-radius:50%;
+      background:
+        radial-gradient(circle,#132019 0 13%,transparent 14%),
+        linear-gradient(transparent 48%,rgba(158,255,184,.16) 49% 51%,transparent 52%),
+        linear-gradient(90deg,transparent 48%,rgba(158,255,184,.16) 49% 51%,transparent 52%),
+        #0b140e;
+      box-shadow:inset 0 0 18px rgba(0,0,0,.75);
+    }
+    .joystick::before{
+      content:"W";
+      position:absolute;
+      inset:6px 0 auto;
+      text-align:center;
+      color:var(--dim);
+      font-size:11px;
+    }
+    .joystick::after{
+      content:"S";
+      position:absolute;
+      inset:auto 0 6px;
+      text-align:center;
+      color:var(--dim);
+      font-size:11px;
+    }
+    .joystick-label-left,.joystick-label-right{
+      position:absolute;
+      top:50%;
+      transform:translateY(-50%);
+      color:var(--dim);
+      font-size:11px;
+      pointer-events:none;
+    }
+    .joystick-label-left{left:8px}
+    .joystick-label-right{right:8px}
+    .joystick-knob{
+      position:absolute;
+      width:42%;
+      height:42%;
+      left:29%;
+      top:29%;
+      border:2px solid var(--glow);
+      border-radius:50%;
+      background:#14241a;
+      box-shadow:0 0 12px rgba(158,255,184,.22),inset 0 0 10px rgba(0,0,0,.65);
+      pointer-events:none;
+      transform:translate(0,0);
+    }
+    .right-control-grid{
+      width:100%;
+      display:grid;
+      grid-template-columns:1fr;
+      gap:10px;
+    }
+    .touch-btn{
+      min-height:54px;
+      border:2px solid #4c7657;
+      border-radius:8px;
+      background:#0b140e;
+      color:var(--ink);
+      font:700 17px "Courier New",monospace;
+      touch-action:none;
+      -webkit-tap-highlight-color:transparent;
+      box-shadow:inset 0 0 12px rgba(0,0,0,.65);
+    }
+    .touch-btn.active,.touch-btn:active{
+      background:#1b3222;
+      border-color:var(--glow);
+      color:var(--glow);
+      transform:translateY(1px);
+    }
+    .grab-btn{
+      min-height:72px;
+      color:var(--warn);
+      border-color:#94733e;
+    }
+    .grab-btn.active,.grab-btn:active{
+      color:#fff0bf;
+      border-color:var(--warn);
+      background:#342713;
+    }
+    .screen-toggle{
+      display:flex;
+      align-items:center;
+      gap:7px;
+      white-space:nowrap;
+      color:var(--ink);
+      cursor:pointer;
+    }
+    .screen-toggle input{
+      width:18px;
+      height:18px;
+      accent-color:#75d68c;
+    }
+    #crt{
+      position:absolute;inset:0;pointer-events:none;
+      background:
+        linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,.18) 50%),
+        linear-gradient(90deg, rgba(255,0,0,.015), rgba(0,255,0,.008), rgba(0,0,255,.015));
+      background-size:100% 4px, 4px 100%;
+      mix-blend-mode:screen;
+    }
+    #message{
+      position:absolute;
+      left:50%;top:16%;
+      transform:translate(-50%,-50%);
+      padding:10px 16px;
+      border:1px solid #5f8d68;
+      background:rgba(4,8,5,.88);
+      color:var(--glow);
+      font-weight:bold;
+      letter-spacing:.08em;
+      opacity:0;
+      transition:.2s;
+      pointer-events:none;
+      text-align:center;
+      text-shadow:0 0 8px rgba(158,255,184,.45);
+    }
+    #message.show{opacity:1}
+    button{
+      font:inherit;
+      color:var(--ink);
+      background:#0b140e;
+      border:1px solid #4c7657;
+      padding:6px 10px;
+      cursor:pointer;
+    }
+    button:hover{background:#122018;color:var(--glow)}
+    .key{color:var(--warn)}
+    @media(max-width:900px){
+      #shell{
+        width:100vw;
+        height:100dvh;
+        border:0;
+      }
+      header,footer{padding:7px 9px}
+      header{align-items:flex-start;flex-direction:column;gap:6px}
+      .stats{gap:8px;font-size:11px}
+      footer{font-size:10px}
+      footer .keyboard-help{display:none}
+    }
+    @media(orientation:portrait){
+      #shell.controls-on #playArea{
+        grid-template-areas:
+          "game game"
+          "left right";
+        grid-template-columns:1fr 1fr;
+        grid-template-rows:minmax(0,1fr) clamp(148px,26vh,218px);
+      }
+      #shell.controls-on #wrap{
+        border-inline:0;
+        border-bottom:1px solid #294a31;
+      }
+      #leftControls{
+        border-right:1px solid #294a31;
+        border-top:1px solid #294a31;
+      }
+      #rightControls{
+        border-left:0;
+        border-top:1px solid #294a31;
+        flex-direction:row;
+        gap:10px;
+        padding:9px;
+      }
+      #rightControls .control-caption{display:none}
+      .right-control-grid{
+        grid-template-columns:minmax(62px,.8fr) minmax(84px,1.2fr);
+        grid-template-rows:1fr 1fr;
+        align-items:stretch;
+      }
+      #winchUp{grid-column:1;grid-row:1}
+      #winchDown{grid-column:1;grid-row:2}
+      #grabTouch{
+        grid-column:2;
+        grid-row:1 / span 2;
+        min-height:0;
+      }
+      .joystick{
+        --joy-size:min(34vw,132px);
+      }
+      .touch-btn{min-height:0}
+    }
+    @media(orientation:landscape) and (max-height:520px){
+      #shell{grid-template-rows:auto 1fr auto}
+      header{display:none}
+      footer{padding:4px 8px}
+      .joystick{--joy-size:min(30vh,126px)}
+      #rightControls{gap:7px;padding:7px}
+      .touch-btn{min-height:44px}
+      .grab-btn{min-height:58px}
+    }
+  </style>
+</head>
+<body>
+<div id="shell">
+  <header>
+    <div>
+      <span class="title">ASCII CARGO COPTER</span>
+      <span> // PHYSICS BUILD v0.1</span>
+    </div>
+    <div class="stats">
+      <span>FASE <b id="level">1</b></span>
+      <span>PROJETO <b id="phaseName">PIRÂMIDE</b></span>
+      <span>PEÇAS <b id="pieces">0/0</b></span>
+      <span>COMBUSTÍVEL <b id="fuel">∞</b></span>
+      <span>CABO <b id="cable">195</b></span>
+      <span>ESTABILIDADE <b id="stability">---</b></span>
+    </div>
+  </header>
+
+  <div id="playArea">
+    <section id="leftControls" class="screen-controls" aria-label="Controle de voo">
+      <div>
+        <div class="control-caption">VOO</div>
+        <div id="joystick" class="joystick" aria-label="Joystick do helicóptero">
+          <span class="joystick-label-left">A</span>
+          <span class="joystick-label-right">D</span>
+          <div id="joystickKnob" class="joystick-knob"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="wrap">
+      <canvas id="game"></canvas>
+      <div id="crt"></div>
+      <div id="message"></div>
+    </div>
+
+    <section id="rightControls" class="screen-controls" aria-label="Controle do guincho">
+      <div class="control-caption">CABO / GARRA</div>
+      <div class="right-control-grid">
+        <button id="winchUp" class="touch-btn" type="button" aria-label="Recolher cabo">▲</button>
+        <button id="winchDown" class="touch-btn" type="button" aria-label="Soltar cabo">▼</button>
+        <button id="grabTouch" class="touch-btn grab-btn" type="button" aria-label="Agarrar ou soltar">AGARRAR<br>⌾</button>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <div class="keyboard-help">
+      <span class="key">WASD</span> mover •
+      <span class="key">↑ / ↓</span> recolher/soltar cabo •
+      <span class="key">ESPAÇO</span> prender/soltar •
+      <span class="key">R</span> reiniciar •
+      <span class="key">N</span> nova fase
+    </div>
+    <label class="screen-toggle">
+      <input id="screenControlsToggle" type="checkbox">
+      CONTROLES NA TELA
+    </label>
+    <button id="newLevel">NOVA FASE</button>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+<script>
+(() => {
+  const {
+    Engine, World, Bodies, Body, Constraint, Composite,
+    Events, SAT, Vector
+  } = Matter;
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const wrap = document.getElementById("wrap");
+  const levelEl = document.getElementById("level");
+  const phaseNameEl = document.getElementById("phaseName");
+  const piecesEl = document.getElementById("pieces");
+  const fuelEl = document.getElementById("fuel");
+  const cableEl = document.getElementById("cable");
+  const stabilityEl = document.getElementById("stability");
+  const messageEl = document.getElementById("message");
+  const newBtn = document.getElementById("newLevel");
+  const shell = document.getElementById("shell");
+  const screenControlsToggle = document.getElementById("screenControlsToggle");
+  const joystick = document.getElementById("joystick");
+  const joystickKnob = document.getElementById("joystickKnob");
+  const winchUpBtn = document.getElementById("winchUp");
+  const winchDownBtn = document.getElementById("winchDown");
+  const grabTouchBtn = document.getElementById("grabTouch");
+
+  let W = 1100, H = 650, dpr = 1;
+  let engine, world;
+  let heli, hook, rope = [], ropeConstraints = [], blocks = [], floors = [];
+  let targetSlots = [];
+  let currentPhaseName = "";
+  let attachedBlock = null;
+  let attachedOriginalGroup = 0;
+  let grabConstraint = null;
+  let grabCandidate = null;
+  let keys = {};
+  let touchInput = {x:0,y:0,retract:false,extend:false};
+  let joystickPointerId = null;
+  let level = 1;
+  let fuel = 100;
+  let completed = false;
+  let completionTimer = 0;
+  let cameraShake = 0;
+  let cableLength = 165;
+  const minCableLength = 48;   // aproximadamente 3 caracteres "|"
+  const maxCableLength = 250;
+  let lastTime = performance.now();
+
+  const palette = {
+    bg:"#030504",
+    ink:"#d9ffe5",
+    dim:"#72977c",
+    glow:"#a8ffbf",
+    warn:"#ffd27a",
+    red:"#ff8d8d",
+    ghost:"rgba(160,255,185,.18)"
+  };
+
+  function resize(){
+    const r = wrap.getBoundingClientRect();
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(r.width*dpr));
+    canvas.height = Math.max(1, Math.floor(r.height*dpr));
+    canvas.style.width = r.width+"px";
+    canvas.style.height = r.height+"px";
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    W = r.width;
+    H = r.height;
+  }
+
+  function rand(min,max){ return min + Math.random()*(max-min); }
+  function rint(min,max){ return Math.floor(rand(min,max+1)); }
+
+  function resetEngine(){
+    // A gravidade é aplicada manualmente aos objetos.
+    // Assim, o helicóptero pode pairar sem a gravidade global anular o rotor.
+    engine = Engine.create({gravity:{x:0,y:0,scale:0}});
+    world = engine.world;
+    rope=[]; ropeConstraints=[]; blocks=[]; floors=[]; targetSlots=[];
+    attachedBlock=null; attachedOriginalGroup=0; grabConstraint=null;
+    grabCandidate=null;
+    completed=false; completionTimer=0; fuel=100;
+    cableLength=165;
+  }
+
+  function makeBoundary(){
+    const floor = Bodies.rectangle(W/2,H-16,W+100,32,{
+      isStatic:true,
+      friction:0.92,
+      restitution:0
+    });
+    const leftWall = Bodies.rectangle(-15,H/2,30,H,{isStatic:true});
+    const rightWall = Bodies.rectangle(W+15,H/2,30,H,{isStatic:true});
+    World.add(world,[floor,leftWall,rightWall]);
+    floors.push(floor,leftWall,rightWall);
+  }
+
+  function createHeli(){
+    // Grupo negativo compartilhado: helicóptero e gancho nunca colidem entre si.
+    const noSelfCollisionGroup = -731;
+
+    heli = Bodies.rectangle(W*.28,H*.22,102,34,{
+      frictionAir:.052,
+      density:.0032,
+      restitution:.08,
+      friction:.75,
+      chamfer:{radius:6},
+      collisionFilter:{group:noSelfCollisionGroup}
+    });
+    Body.setInertia(heli, Infinity);
+
+    hook = Bodies.circle(W*.28,H*.22+cableLength,13,{
+      density:.0045,
+      friction:.12,
+      frictionStatic:.15,
+      frictionAir:.024,
+      restitution:.08,
+      label:"hook",
+      collisionFilter:{group:noSelfCollisionGroup}
+    });
+
+    // O cabo não usa Constraint do Matter, pois ele se comporta como uma haste:
+    // empurra quando comprimido. A tensão será aplicada manualmente, somente ao esticar.
+    World.add(world,[heli,hook]);
+  }
+
+  const PIECE_TYPES = {
+    S:{
+      name:"caixa pequena", code:"S", gw:1, gh:1, shape:"rect",
+      density:.0028, ascii:"[#]"
+    },
+    L:{
+      name:"viga curta", code:"L", gw:2, gh:1, shape:"rect",
+      density:.0025, ascii:"[====]"
+    },
+    T:{
+      name:"caixa alta", code:"T", gw:1, gh:2, shape:"rect",
+      density:.0030, ascii:"[||]"
+    },
+    W:{
+      name:"viga longa", code:"W", gw:3, gh:1, shape:"rect",
+      density:.0023, ascii:"[======]"
+    },
+    Q:{
+      name:"caixa quadrada", code:"Q", gw:2, gh:2, shape:"rect",
+      density:.0032, ascii:"[##]"
+    },
+    H:{
+      name:"carga pesada", code:"H", gw:2, gh:1, shape:"rect",
+      density:.0060, ascii:"[H##H]"
+    },
+    D:{
+      name:"tambor", code:"D", gw:1, gh:1, shape:"circle",
+      density:.0038, ascii:"(O)", angleFree:true
+    },
+    P:{
+      name:"caixa trapezoidal", code:"P", gw:2, gh:1, shape:"trapezoid",
+      density:.0030, ascii:"/##\\"
+    }
+  };
+
+  // r: 0 = orientação original; 1 = girada 90 graus.
+  // Cada fase exige tipos específicos em posições específicas.
+  const PHASES = [
+    {
+      name:"PIRÂMIDE MISTA",
+      slots:[
+        {x:0,y:0,t:"S"},{x:1,y:0,t:"S"},{x:2,y:0,t:"S"},{x:3,y:0,t:"S"},
+        {x:0,y:1,t:"L"},{x:2,y:1,t:"L"},{x:1,y:2,t:"Q"},{x:1,y:4,t:"P"}
+      ]
+    },
+    {
+      name:"TORRE DO SINAL",
+      slots:[
+        {x:1,y:0,t:"Q"},{x:0,y:0,t:"T"},{x:3,y:0,t:"T"},
+        {x:1,y:2,t:"L"},{x:1,y:3,t:"L",r:1},{x:2,y:3,t:"D"}
+      ]
+    },
+    {
+      name:"PONTE PESADA",
+      slots:[
+        {x:0,y:0,t:"T"},{x:5,y:0,t:"T"},{x:1,y:0,t:"Q"},{x:3,y:0,t:"Q"},
+        {x:1.5,y:2,t:"W"},{x:2,y:3,t:"H"},{x:2.5,y:4,t:"D"}
+      ]
+    },
+    {
+      name:"PORTÃO INDUSTRIAL",
+      slots:[
+        {x:0,y:0,t:"T"},{x:4,y:0,t:"T"},
+        {x:1,y:0,t:"S"},{x:2,y:0,t:"S"},{x:3,y:0,t:"S"},
+        {x:1,y:2,t:"W"},{x:2,y:3,t:"L",r:1},{x:1.5,y:5,t:"P"}
+      ]
+    },
+    {
+      name:"ESCADARIA DE CARGA",
+      slots:[
+        {x:0,y:0,t:"Q"},{x:2,y:0,t:"L",r:1},{x:3,y:0,t:"S"},
+        {x:0,y:2,t:"L"},{x:2,y:2,t:"S"},{x:3,y:1,t:"T"},
+        {x:0.5,y:3,t:"D"},{x:2,y:3,t:"P"}
+      ]
+    },
+    {
+      name:"TORRES GÊMEAS",
+      slots:[
+        {x:0,y:0,t:"Q"},{x:5,y:0,t:"Q"},{x:2,y:0,t:"W"},
+        {x:.5,y:2,t:"T"},{x:5.5,y:2,t:"T"},
+        {x:2.5,y:1,t:"H",r:1},{x:3,y:3,t:"L"},{x:3.5,y:4,t:"D"}
+      ]
+    },
+    {
+      name:"ZIGUE-ZAGUE",
+      slots:[
+        {x:0,y:0,t:"W"},{x:3,y:0,t:"L"},{x:5,y:0,t:"S"},
+        {x:1,y:1,t:"L"},{x:3,y:1,t:"S"},{x:2,y:2,t:"Q"},
+        {x:5,y:1,t:"W",r:1},{x:3.5,y:4,t:"P"}
+      ]
+    },
+    {
+      name:"GUINDASTE DE PORTO",
+      slots:[
+        {x:0,y:0,t:"Q"},{x:2,y:0,t:"T"},{x:4,y:0,t:"T"},
+        {x:0,y:2,t:"W"},{x:3,y:2,t:"L"},{x:5,y:2,t:"S"},
+        {x:1,y:3,t:"H"},{x:0,y:4,t:"D"}
+      ]
+    },
+    {
+      name:"BUNKER BAIXO",
+      slots:[
+        {x:0,y:0,t:"W"},{x:3,y:0,t:"W"},
+        {x:1,y:1,t:"Q"},{x:3,y:1,t:"Q"},
+        {x:0,y:3,t:"L"},{x:4,y:3,t:"L"},
+        {x:2,y:3,t:"S"},{x:3,y:3,t:"S"},{x:2,y:4,t:"H"}
+      ]
+    },
+    {
+      name:"AGULHA",
+      slots:[
+        {x:0,y:0,t:"W"},{x:1,y:1,t:"Q"},{x:1.5,y:3,t:"T"},
+        {x:1.5,y:5,t:"S"},{x:1.5,y:6,t:"D"},
+        {x:4,y:0,t:"L"},{x:5,y:1,t:"T"},{x:4,y:3,t:"P"}
+      ]
+    },
+    {
+      name:"DOCA MODULAR",
+      slots:[
+        {x:0,y:0,t:"T"},{x:1,y:0,t:"W"},{x:6,y:0,t:"T"},
+        {x:1,y:1,t:"L"},{x:3,y:1,t:"L"},{x:2,y:2,t:"Q"},
+        {x:5,y:0,t:"S"},{x:4,y:2,t:"P",r:1},{x:5,y:3,t:"D"}
+      ]
+    },
+    {
+      name:"AMPULHETA",
+      slots:[
+        {x:0,y:0,t:"W"},{x:.5,y:1,t:"L"},{x:1,y:2,t:"Q"},
+        {x:1.5,y:4,t:"D"},{x:.5,y:5,t:"L"},{x:0,y:6,t:"W"},
+        {x:3.5,y:0,t:"T"},{x:3.5,y:2,t:"H",r:1}
+      ]
+    },
+    {
+      name:"FORTALEZA",
+      slots:[
+        {x:0,y:0,t:"Q"},{x:2,y:0,t:"Q"},{x:4,y:0,t:"Q"},
+        {x:0,y:2,t:"T"},{x:5,y:2,t:"T"},{x:1,y:2,t:"W"},
+        {x:2,y:3,t:"L"},{x:2,y:4,t:"S"},{x:3,y:4,t:"S"},{x:2,y:5,t:"P"}
+      ]
+    },
+    {
+      name:"ANTENA DE RESGATE",
+      slots:[
+        {x:0,y:0,t:"W"},{x:1,y:1,t:"Q"},{x:1,y:3,t:"L"},
+        {x:1.5,y:4,t:"T"},{x:1.5,y:6,t:"D"},
+        {x:4,y:0,t:"H"},{x:4,y:1,t:"L",r:1},{x:3,y:3,t:"P"}
+      ]
+    },
+    {
+      name:"NAVIO DE CARGA",
+      slots:[
+        {x:0,y:0,t:"W"},{x:3,y:0,t:"W"},{x:1,y:1,t:"L"},
+        {x:3,y:1,t:"Q"},{x:5,y:1,t:"T"},{x:0,y:1,t:"S"},
+        {x:1,y:2,t:"S"},{x:1,y:3,t:"H"},{x:5,y:3,t:"P",r:1}
+      ]
+    },
+    {
+      name:"COLUNATA",
+      slots:[
+        {x:0,y:0,t:"T"},{x:2,y:0,t:"T"},{x:4,y:0,t:"T"},{x:6,y:0,t:"T"},
+        {x:0,y:2,t:"L"},{x:2,y:2,t:"L"},{x:4,y:2,t:"L"},
+        {x:1,y:3,t:"S"},{x:3,y:3,t:"Q"},{x:5,y:3,t:"S"},{x:3.5,y:5,t:"D"}
+      ]
+    },
+    {
+      name:"COROA",
+      slots:[
+        {x:0,y:0,t:"W"},{x:3,y:0,t:"W"},
+        {x:0,y:1,t:"T"},{x:5,y:1,t:"T"},{x:2,y:1,t:"Q"},
+        {x:1,y:2,t:"S"},{x:4,y:2,t:"S"},{x:2,y:3,t:"L"},
+        {x:2,y:4,t:"P"},{x:4,y:4,t:"D"}
+      ]
+    },
+    {
+      name:"ESPIRAL MECÂNICA",
+      slots:[
+        {x:0,y:0,t:"Q"},{x:2,y:0,t:"L"},{x:4,y:0,t:"T"},
+        {x:0,y:2,t:"W"},{x:3,y:1,t:"S"},{x:3,y:2,t:"T"},
+        {x:4,y:2,t:"L"},{x:5,y:3,t:"S"},{x:1,y:3,t:"H"},
+        {x:1,y:4,t:"P",r:1},{x:2,y:5,t:"D"}
+      ]
+    }
+  ];
+
+  function seededRandom(seed){
+    let state=(seed*1664525+1013904223)>>>0;
+    return ()=>{
+      state=(state*1664525+1013904223)>>>0;
+      return state/4294967296;
+    };
+  }
+
+  function shuffledSeeded(items,random){
+    const result=[...items];
+    for(let i=result.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [result[i],result[j]]=[result[j],result[i]];
+    }
+    return result;
+  }
+
+  function slotGridSize(slot){
+    const type=PIECE_TYPES[slot.t];
+    const rotated=!!(slot.r%2);
+    return {
+      gw:rotated?type.gh:type.gw,
+      gh:rotated?type.gw:type.gh
+    };
+  }
+
+  function getPhase(){
+    const index=(level-1)%PHASES.length;
+    const cycle=Math.floor((level-1)/PHASES.length);
+    const source=PHASES[index];
+    let slots=source.slots.map(slot=>({...slot,r:slot.r||0}));
+
+    // Depois das 18 primeiras, os projetos voltam espelhados e alternados.
+    if(cycle%2===1){
+      const maxX=Math.max(...slots.map(slot=>slot.x+slotGridSize(slot).gw));
+      slots=slots.map(slot=>{
+        const size=slotGridSize(slot);
+        return {...slot,x:maxX-slot.x-size.gw,r:slot.r};
+      });
+    }
+
+    return {
+      name:cycle===0?source.name:`${source.name} MK-${cycle+1}`,
+      slots
+    };
+  }
+
+  function createCargoBody(typeKey,x,y,cell,angle){
+    const type=PIECE_TYPES[typeKey];
+    const w=type.gw*cell-4;
+    const h=type.gh*cell-4;
+    const common={
+      density:type.density,
+      friction:.86,
+      frictionStatic:.92,
+      frictionAir:.012,
+      restitution:.035,
+      chamfer:type.shape==="rect"?{radius:2}:undefined,
+      label:"cargo"
+    };
+
+    let body;
+    if(type.shape==="circle"){
+      body=Bodies.circle(x,y,Math.min(w,h)*.47,common);
+    }else if(type.shape==="trapezoid"){
+      body=Bodies.trapezoid(x,y,w,h,.34,common);
+    }else{
+      body=Bodies.rectangle(x,y,w,h,common);
+    }
+
+    Body.setAngle(body,angle);
+    body.cargoType=typeKey;
+    body.baseW=w;
+    body.baseH=h;
+    body.ascii=type.ascii;
+    body.angleFree=!!type.angleFree;
+    return body;
+  }
+
+  function createBlocksAndTarget(){
+    const phase=getPhase();
+    currentPhaseName=phase.name;
+    phaseNameEl.textContent=currentPhaseName;
+
+    const cell=Math.max(27,Math.min(39,W/29));
+    const floorY=H-32;
+    const targetLeft=W*.61;
+    const targetRight=W*.975;
+    const targetWidth=targetRight-targetLeft;
+
+    const minGridX=Math.min(...phase.slots.map(slot=>slot.x));
+    const maxGridX=Math.max(...phase.slots.map(slot=>slot.x+slotGridSize(slot).gw));
+    const layoutWidth=(maxGridX-minGridX)*cell;
+    const baseX=targetLeft+(targetWidth-layoutWidth)/2-minGridX*cell;
+
+    phase.slots.forEach((spec,index)=>{
+      const type=PIECE_TYPES[spec.t];
+      const gridSize=slotGridSize(spec);
+      const angle=(spec.r%2)*Math.PI/2;
+      const baseW=type.gw*cell-4;
+      const baseH=type.gh*cell-4;
+
+      targetSlots.push({
+        id:index,
+        type:spec.t,
+        x:baseX+(spec.x+gridSize.gw/2)*cell,
+        y:floorY-(spec.y+gridSize.gh/2)*cell,
+        w:baseW,
+        h:baseH,
+        ow:gridSize.gw*cell-4,
+        oh:gridSize.gh*cell-4,
+        angle,
+        angleFree:!!type.angleFree,
+        shape:type.shape,
+        ascii:type.ascii,
+        filled:false,
+        matchedBlock:null
+      });
+    });
+
+    // O depósito é rearranjado proceduralmente para cada fase.
+    const random=seededRandom(level*9137+41);
+    const cargoSpecs=shuffledSeeded(
+      phase.slots.map((slot,index)=>({type:slot.t,index})),
+      random
+    );
+
+    const sourceLeft=W*.035;
+    const sourceRight=W*.345;
+    const sourceWidth=sourceRight-sourceLeft;
+    const columns=3;
+    const rowSpacing=Math.max(66,cell*2.05);
+
+    cargoSpecs.forEach((spec,i)=>{
+      const type=PIECE_TYPES[spec.type];
+      const col=i%columns;
+      const row=Math.floor(i/columns);
+
+      let angle=0;
+      if(!type.angleFree && type.gw!==type.gh){
+        // Garante várias peças em pé/deitadas no depósito.
+        const vertical=((i+level)%3===1)||(random()>.72);
+        angle=vertical?Math.PI/2:0;
+      }
+
+      const x=sourceLeft+(col+.5)*(sourceWidth/columns)+(random()-.5)*12;
+      const y=floorY-30-row*rowSpacing-random()*16;
+      const body=createCargoBody(spec.type,x,y,cell,angle);
+
+      // Identificador único para impedir que uma peça preencha dois encaixes.
+      body.cargoId=`${level}-${i}`;
+      World.add(world,body);
+      blocks.push(body);
+    });
+
+    piecesEl.textContent=`0/${blocks.length}`;
+  }
+
+  function generateLevel(advance=false){
+    if(advance) level++;
+    resetEngine();
+    makeBoundary();
+    createHeli();
+    createBlocksAndTarget();
+    levelEl.textContent=level;
+    phaseNameEl.textContent=currentPhaseName;
+    stabilityEl.textContent="---";
+    hideMessage();
+  }
+
+  function worldPointToLocal(body,worldPoint){
+    const dx=worldPoint.x-body.position.x;
+    const dy=worldPoint.y-body.position.y;
+    const cos=Math.cos(-body.angle);
+    const sin=Math.sin(-body.angle);
+
+    return {
+      x:dx*cos-dy*sin,
+      y:dx*sin+dy*cos
+    };
+  }
+
+  function localPointToWorld(body,localPoint){
+    const cos=Math.cos(body.angle);
+    const sin=Math.sin(body.angle);
+
+    return {
+      x:body.position.x+localPoint.x*cos-localPoint.y*sin,
+      y:body.position.y+localPoint.x*sin+localPoint.y*cos
+    };
+  }
+
+  function classifyAnchor(body,localPoint){
+    const type=PIECE_TYPES[body.cargoType];
+    if(type.shape==="circle") return "BORDA";
+
+    const halfW=Math.max(1,body.baseW/2);
+    const halfH=Math.max(1,body.baseH/2);
+    const horizontal=Math.abs(localPoint.x)/halfW;
+    const vertical=Math.abs(localPoint.y)/halfH;
+
+    if(vertical>=horizontal){
+      return localPoint.y<0?"TOPO":"BASE";
+    }
+    return localPoint.x<0?"LADO ESQ.":"LADO DIR.";
+  }
+
+  function getGrabAnchors(body){
+    const type=PIECE_TYPES[body.cargoType];
+    const anchors=[];
+
+    if(type.shape==="circle"){
+      const radius=(body.circleRadius||Math.min(body.baseW,body.baseH)*.47)*.98;
+      const count=16;
+
+      for(let i=0;i<count;i++){
+        const angle=(Math.PI*2*i)/count;
+        const local={
+          x:Math.cos(angle)*radius,
+          y:Math.sin(angle)*radius
+        };
+        anchors.push({
+          local,
+          world:localPointToWorld(body,local),
+          label:"BORDA"
+        });
+      }
+      return anchors;
+    }
+
+    const localVertices=body.vertices.map(vertex=>worldPointToLocal(body,vertex));
+    const samples=[0,.25,.5,.75,1];
+    const seen=new Set();
+
+    for(let i=0;i<localVertices.length;i++){
+      const a=localVertices[i];
+      const b=localVertices[(i+1)%localVertices.length];
+
+      for(const t of samples){
+        const local={
+          x:a.x+(b.x-a.x)*t,
+          y:a.y+(b.y-a.y)*t
+        };
+        const key=`${Math.round(local.x*10)}:${Math.round(local.y*10)}`;
+        if(seen.has(key)) continue;
+        seen.add(key);
+
+        anchors.push({
+          local,
+          world:localPointToWorld(body,local),
+          label:classifyAnchor(body,local)
+        });
+      }
+    }
+
+    return anchors;
+  }
+
+  function updateGrabCandidate(){
+    if(attachedBlock){
+      grabCandidate=null;
+      return;
+    }
+
+    const hookRadius=hook.circleRadius||13;
+    const previewGap=34;
+    const readyGap=12;
+    let best=null;
+    let bestScore=Infinity;
+
+    for(const body of blocks){
+      const anchors=getGrabAnchors(body);
+
+      for(const anchor of anchors){
+        const distance=Vector.magnitude(Vector.sub(anchor.world,hook.position));
+        const gap=Math.max(0,distance-hookRadius);
+        if(gap>previewGap) continue;
+
+        // Favorece o ponto realmente mais próximo, com pequena penalidade
+        // para peças se movimentando demais.
+        const score=gap+Vector.magnitude(body.velocity)*2.5;
+
+        if(score<bestScore){
+          bestScore=score;
+          best={
+            body,
+            anchors,
+            worldPoint:anchor.world,
+            localPoint:anchor.local,
+            label:anchor.label,
+            distance,
+            gap,
+            ready:gap<=readyGap
+          };
+        }
+      }
+    }
+
+    grabCandidate=best;
+  }
+
+  function flashGrabMessage(textValue){
+    showMessage(textValue);
+    setTimeout(()=>{
+      if(!completed && !attachedBlock) hideMessage();
+    },650);
+  }
+
+  function toggleGrab(){
+    if(attachedBlock){
+      World.remove(world,grabConstraint);
+      attachedBlock.collisionFilter.group=attachedOriginalGroup;
+
+      grabConstraint=null;
+      attachedBlock=null;
+      attachedOriginalGroup=0;
+      grabCandidate=null;
+      cameraShake=2;
+      return;
+    }
+
+    // Recalcula no instante do clique para não usar uma mira antiga.
+    updateGrabCandidate();
+
+    if(!grabCandidate){
+      flashGrabMessage("SEM ALVO // APROXIME O GANCHO");
+      return;
+    }
+
+    if(!grabCandidate.ready){
+      flashGrabMessage("ALVO MARCADO // APROXIME DO +");
+      return;
+    }
+
+    const best=grabCandidate.body;
+    const bestContact=localPointToWorld(best,grabCandidate.localPoint);
+    const hookRadius=hook.circleRadius||13;
+
+    attachedBlock=best;
+    attachedOriginalGroup=best.collisionFilter.group||0;
+    best.collisionFilter.group=hook.collisionFilter.group;
+
+    let direction=Vector.sub(bestContact,hook.position);
+    if(Vector.magnitude(direction)<.001){
+      direction=Vector.sub(best.position,hook.position);
+    }
+    direction=Vector.normalise(direction);
+
+    // Snap magnético curto: centraliza o contato do gancho exatamente
+    // sobre o ponto indicado antes de criar a articulação.
+    const snappedHookCenter=Vector.sub(
+      bestContact,
+      Vector.mult(direction,hookRadius*.88)
+    );
+    Body.setPosition(hook,snappedHookCenter);
+    Body.setVelocity(hook,{
+      x:(hook.velocity.x+best.velocity.x)*.5,
+      y:(hook.velocity.y+best.velocity.y)*.5
+    });
+
+    const hookLocalContact=worldPointToLocal(hook,bestContact);
+    const blockLocalContact=grabCandidate.localPoint;
+
+    grabConstraint=Constraint.create({
+      bodyA:hook,
+      pointA:hookLocalContact,
+      bodyB:best,
+      pointB:blockLocalContact,
+      length:0,
+      stiffness:.992,
+      damping:.23
+    });
+
+    World.add(world,grabConstraint);
+    grabCandidate=null;
+    cameraShake=2.5;
+  }
+
+  function control(dt){
+    const left=!!keys["a"];
+    const right=!!keys["d"];
+    const up=!!keys["w"];
+    const down=!!keys["s"];
+    const retract=!!keys["arrowup"]||touchInput.retract;
+    const extend=!!keys["arrowdown"]||touchInput.extend;
+    const step=dt/16.67;
+
+    // Teclado e joystick analógico podem atuar juntos.
+    const keyboardX=(right?1:0)-(left?1:0);
+    const keyboardY=(down?1:0)-(up?1:0);
+    const inputX=Math.max(-1,Math.min(1,keyboardX+touchInput.x));
+    const inputY=Math.max(-1,Math.min(1,keyboardY+touchInput.y));
+    const targetVX=inputX*2.35;
+    const targetVY=inputY*1.95;
+
+    const reversingX=inputX!==0 && Math.sign(inputX)!==Math.sign(heli.velocity.x);
+    const reversingY=inputY!==0 && Math.sign(inputY)!==Math.sign(heli.velocity.y);
+
+    const horizontalResponse=Math.min(1,(reversingX?.052:.034)*step);
+    const verticalResponse=Math.min(1,(reversingY?.062:.046)*step);
+
+    let nextVX=heli.velocity.x+(targetVX-heli.velocity.x)*horizontalResponse;
+    let nextVY=heli.velocity.y+(targetVY-heli.velocity.y)*verticalResponse;
+
+    if(Math.abs(inputX)<.04){
+      nextVX*=Math.pow(.975,step);
+    }
+
+    // Sem comando vertical, o rotor busca o pairado sem parar instantaneamente.
+    if(Math.abs(inputY)<.04){
+      nextVY*=Math.pow(.84,step);
+      if(Math.abs(nextVY)<.025) nextVY=0;
+    }
+
+    nextVX=Math.max(-2.5,Math.min(2.5,nextVX));
+    nextVY=Math.max(-2.05,Math.min(2.05,nextVY));
+
+    // Voo contínuo durante o protótipo.
+    Body.setVelocity(heli,{x:nextVX,y:nextVY});
+
+    // Guincho físico. O limite mínimo mantém cerca de três "|" visíveis.
+    if(retract !== extend){
+      const direction=extend ? 1 : -1;
+      cableLength=Math.max(
+        minCableLength,
+        Math.min(maxCableLength,cableLength+direction*2.25*step)
+      );
+    }
+
+    // O guincho só altera o comprimento disponível.
+    // A corda pode ficar frouxa e jamais empurra os corpos.
+    if(retract && hook.speed<.08){
+      Body.setVelocity(hook,{
+        x:hook.velocity.x,
+        y:hook.velocity.y-.025*step
+      });
+    }
+
+    // Combustível desativado enquanto ajustamos a pilotagem.
+    fuel=100;
+    fuelEl.textContent="∞";
+    cableEl.textContent=Math.round(cableLength);
+  }
+
+  function applyWorldGravity(){
+    const normalGravity=.00105;
+
+    // Gancho e caixas continuam totalmente físicos.
+    const fallingBodies=[hook,...blocks];
+    for(const body of fallingBodies){
+      if(!body || body.isStatic) continue;
+      Body.applyForce(body,body.position,{
+        x:0,
+        y:body.mass*normalGravity
+      });
+    }
+
+    // O rotor mantém o helicóptero em pairado indefinidamente.
+    // O peso da carga ainda é transmitido pela tensão da corda.
+  }
+
+  function applyRopePhysics(dt){
+    const anchor={
+      x:heli.position.x,
+      y:heli.position.y+17
+    };
+    const delta=Vector.sub(hook.position,anchor);
+    const distance=Math.max(.001,Vector.magnitude(delta));
+
+    // Uma corda só gera tensão quando a distância excede seu comprimento.
+    if(distance<=cableLength) return;
+
+    const direction=Vector.mult(delta,1/distance);
+    const stretch=distance-cableLength;
+    const relativeVelocity=Vector.sub(hook.velocity,heli.velocity);
+    const separatingSpeed=Vector.dot(relativeVelocity,direction);
+
+    // Mola unilateral + amortecimento. Sem força negativa, portanto sem "vara".
+    let tension=stretch*.00016 + Math.max(0,separatingSpeed)*.00105;
+    tension=Math.min(.021,tension);
+
+    const force=Vector.mult(direction,tension);
+    Body.applyForce(hook,hook.position,Vector.neg(force));
+
+    // Reação reduzida no helicóptero para preservar a pilotagem arcade,
+    // mas cargas pesadas ainda alteram seu movimento.
+    Body.applyForce(heli,heli.position,Vector.mult(force,.42));
+
+    // Correção suave de excesso extremo, sem empurrar quando houver folga.
+    if(stretch>18){
+      const correction=Math.min(stretch-18,5)*.14;
+      Body.setPosition(hook,Vector.sub(hook.position,Vector.mult(direction,correction)));
+    }
+  }
+
+  function rectangleAngleDistance(a,b){
+    let na=((a%Math.PI)+Math.PI)%Math.PI;
+    let nb=((b%Math.PI)+Math.PI)%Math.PI;
+    const diff=Math.abs(na-nb);
+    return Math.min(diff,Math.PI-diff);
+  }
+
+  function evaluateTarget(dt){
+    let matched=0;
+    const usedBlocks=new Set();
+
+    for(const slot of targetSlots){
+      let best=null;
+      let bestScore=Infinity;
+
+      for(const b of blocks){
+        if(usedBlocks.has(b) || b.cargoType!==slot.type) continue;
+
+        const dx=Math.abs(b.position.x-slot.x);
+        const dy=Math.abs(b.position.y-slot.y);
+        const speed=Vector.magnitude(b.velocity);
+        const angularSpeed=Math.abs(b.angularVelocity);
+        const angleDiff=slot.angleFree?0:rectangleAngleDistance(b.angle,slot.angle);
+
+        const positionOk=
+          dx<Math.max(13,slot.ow*.29) &&
+          dy<Math.max(12,slot.oh*.27);
+
+        const angleOk=slot.angleFree || angleDiff<.24;
+        const stable=speed<.72 && angularSpeed<.045;
+
+        if(positionOk && angleOk && stable){
+          const score=dx+dy+angleDiff*70+speed*10;
+          if(score<bestScore){
+            best=b;
+            bestScore=score;
+          }
+        }
+      }
+
+      slot.filled=!!best;
+      slot.matchedBlock=best;
+      if(best){
+        usedBlocks.add(best);
+        matched++;
+      }
+    }
+
+    piecesEl.textContent=`${matched}/${targetSlots.length}`;
+
+    const avgSpeed=blocks.length
+      ? blocks.reduce((s,b)=>s+Vector.magnitude(b.velocity),0)/blocks.length
+      : 0;
+    stabilityEl.textContent=avgSpeed<.16?"ALTA":avgSpeed<.7?"MÉDIA":"BAIXA";
+
+    if(matched===targetSlots.length && !attachedBlock){
+      completionTimer+=dt;
+      if(completionTimer>1600 && !completed){
+        completed=true;
+        showMessage("FASE CONCLUÍDA // N PARA PRÓXIMA");
+      }
+    }else{
+      completionTimer=0;
+    }
+  }
+
+  function showMessage(text){
+    messageEl.textContent=text;
+    messageEl.classList.add("show");
+  }
+  function hideMessage(){messageEl.classList.remove("show");}
+
+  function line(x1,y1,x2,y2,color=palette.dim,width=1,dash=[]){
+    ctx.beginPath();
+    ctx.setLineDash(dash);
+    ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function text(t,x,y,size=14,color=palette.ink,align="center"){
+    ctx.font=`${size}px "Courier New", monospace`;
+    ctx.textAlign=align;
+    ctx.textBaseline="middle";
+    ctx.fillStyle=color;
+    ctx.fillText(t,x,y);
+  }
+
+  function drawBackground(time){
+    ctx.fillStyle=palette.bg;
+    ctx.fillRect(0,0,W,H);
+
+    ctx.globalAlpha=.34;
+    for(let i=0;i<80;i++){
+      const x=(i*137+level*47)%W;
+      const y=(i*83)%Math.floor(H*.66);
+      const blink=.45+.55*Math.sin(time*.0015+i);
+      ctx.fillStyle=`rgba(190,255,205,${.08*blink})`;
+      ctx.fillRect(x,y,1,1);
+    }
+    ctx.globalAlpha=1;
+
+    for(let y=36;y<H;y+=32) line(0,y,W,y,"rgba(90,150,105,.055)");
+    for(let x=32;x<W;x+=32) line(x,0,x,H,"rgba(90,150,105,.04)");
+
+    line(0,H-32,W,H-32,palette.dim,1);
+    for(let x=0;x<W;x+=18) text(x%36===0?"/":"\\",x,H-20,12,palette.dim);
+
+    line(W*.03,H-34,W*.32,H-34,"rgba(255,210,122,.45)",2,[6,5]);
+    line(W*.64,H-34,W*.96,H-34,"rgba(168,255,191,.45)",2,[6,5]);
+    text("DEPÓSITO A",W*.16,H-18,12,palette.warn);
+    text("ZONA DE MONTAGEM",W*.80,H-18,12,palette.glow);
+  }
+
+  function drawCargoShape(shape,w,h,strokeColor,filled=false){
+    ctx.beginPath();
+
+    if(shape==="circle"){
+      ctx.arc(0,0,Math.min(w,h)*.47,0,Math.PI*2);
+    }else if(shape==="trapezoid"){
+      const inset=w*.18;
+      ctx.moveTo(-w/2,-h/2);
+      ctx.lineTo(w/2,-h/2);
+      ctx.lineTo(w/2-inset,h/2);
+      ctx.lineTo(-w/2+inset,h/2);
+      ctx.closePath();
+    }else{
+      ctx.rect(-w/2,-h/2,w,h);
+    }
+
+    if(filled){
+      ctx.fillStyle="rgba(168,255,191,.075)";
+      ctx.fill();
+    }
+
+    ctx.strokeStyle=strokeColor;
+    ctx.lineWidth=1;
+    ctx.stroke();
+  }
+
+  function drawTarget(){
+    for(const slot of targetSlots){
+      ctx.save();
+      ctx.translate(slot.x,slot.y);
+      ctx.rotate(slot.angle);
+      ctx.setLineDash(slot.filled?[]:[4,4]);
+
+      drawCargoShape(
+        slot.shape,
+        slot.w,
+        slot.h,
+        slot.filled?palette.glow:"rgba(150,255,175,.30)",
+        slot.filled
+      );
+
+      ctx.setLineDash([]);
+      const label=slot.filled?`[${slot.type}:OK]`:`[${slot.type}]`;
+      const labelSize=Math.max(9,Math.min(12,slot.w/6));
+      text(label,0,0,labelSize,slot.filled?palette.glow:palette.dim);
+      ctx.restore();
+    }
+  }
+
+  function drawHeli(){
+    const x=heli.position.x,y=heli.position.y;
+    const tilt=Math.max(-1,Math.min(1,heli.velocity.x*.18));
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(tilt*.045);
+    text("___________",0,-25,16,palette.glow);
+    text("----+----",Math.sin(performance.now()*.04)*3,-32,17,palette.ink);
+    text(" __/=======\\__",0,-7,17,palette.ink);
+    text("<_|  [@]    |_> ",0,8,16,palette.ink);
+    text("  O-------O",0,23,14,palette.dim);
+    text("==>",68,-3,15,palette.warn);
+    ctx.restore();
+  }
+
+  function drawRope(){
+    const start={x:heli.position.x,y:heli.position.y+18};
+    const end=hook.position;
+    const straightDistance=Vector.magnitude(Vector.sub(end,start));
+    const slack=Math.max(0,cableLength-straightDistance);
+
+    // Quando há folga, a curva cai para baixo como uma corda real.
+    const control={
+      x:(start.x+end.x)/2,
+      y:(start.y+end.y)/2 + Math.min(95,slack*.72)
+    };
+
+    const pointAt=t=>{
+      const u=1-t;
+      return {
+        x:u*u*start.x+2*u*t*control.x+t*t*end.x,
+        y:u*u*start.y+2*u*t*control.y+t*t*end.y
+      };
+    };
+
+    const samples=Math.max(12,Math.ceil(cableLength/9));
+    let previous=start;
+    for(let i=1;i<=samples;i++){
+      const p=pointAt(i/samples);
+      line(previous.x,previous.y,p.x,p.y,palette.dim,1);
+      previous=p;
+    }
+
+    const marks=Math.max(3,Math.floor(cableLength/15));
+    for(let i=1;i<=marks;i++){
+      const t=i/(marks+1);
+      const p=pointAt(t);
+      const p2=pointAt(Math.min(1,t+.01));
+      const angle=Math.atan2(p2.y-p.y,p2.x-p.x);
+      ctx.save();
+      ctx.translate(p.x,p.y);
+      ctx.rotate(angle-Math.PI/2);
+      text("|",0,0,10,palette.ink);
+      ctx.restore();
+    }
+  }
+
+  function drawHook(){
+    const x=hook.position.x,y=hook.position.y;
+    const candidateColor=grabCandidate?.ready?palette.glow:palette.warn;
+    const hookColor=attachedBlock
+      ?palette.warn
+      :(grabCandidate?candidateColor:palette.ink);
+
+    // Anel de alcance deixa claro onde o gancho consegue capturar.
+    if(!attachedBlock){
+      ctx.beginPath();
+      ctx.arc(x,y,(hook.circleRadius||13)+12,0,Math.PI*2);
+      ctx.strokeStyle=grabCandidate
+        ?candidateColor
+        :"rgba(217,255,229,.16)";
+      ctx.lineWidth=1;
+      ctx.setLineDash([3,4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if(grabCandidate && !attachedBlock){
+      // Mostra todos os pontos válidos daquela peça de forma discreta.
+      for(const anchor of grabCandidate.anchors){
+        ctx.beginPath();
+        ctx.arc(anchor.world.x,anchor.world.y,1.6,0,Math.PI*2);
+        ctx.fillStyle="rgba(255,210,122,.38)";
+        ctx.fill();
+      }
+
+      const point=grabCandidate.worldPoint;
+      line(x,y,point.x,point.y,candidateColor,1,[4,4]);
+
+      const pulse=5+Math.sin(performance.now()*.014)*1.2;
+      ctx.beginPath();
+      ctx.arc(point.x,point.y,pulse,0,Math.PI*2);
+      ctx.strokeStyle=candidateColor;
+      ctx.lineWidth=2;
+      ctx.stroke();
+
+      line(point.x-8,point.y,point.x+8,point.y,candidateColor,1);
+      line(point.x,point.y-8,point.x,point.y+8,candidateColor,1);
+
+      text(
+        grabCandidate.ready?"[ ESPAÇO ]":"APROXIME",
+        point.x,
+        point.y-17,
+        10,
+        candidateColor
+      );
+    }
+
+    text(attachedBlock?"<==>":"<  >",x,y+2,16,hookColor);
+    text("V",x,y+14,13,grabCandidate?candidateColor:palette.dim);
+
+    if(attachedBlock && grabConstraint){
+      const contact=localPointToWorld(attachedBlock,grabConstraint.pointB);
+      const pulse=3+Math.sin(performance.now()*.012)*.8;
+
+      ctx.beginPath();
+      ctx.arc(contact.x,contact.y,pulse,0,Math.PI*2);
+      ctx.fillStyle=palette.warn;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(contact.x,contact.y,8,0,Math.PI*2);
+      ctx.strokeStyle=palette.warn;
+      ctx.lineWidth=1;
+      ctx.stroke();
+
+      line(contact.x-7,contact.y,contact.x+7,contact.y,palette.warn,1);
+      line(contact.x,contact.y-7,contact.x,contact.y+7,palette.warn,1);
+    }
+  }
+
+  function drawBlocks(){
+    for(const b of blocks){
+      const type=PIECE_TYPES[b.cargoType];
+      const selected=attachedBlock===b;
+      const aimed=grabCandidate?.body===b;
+      const aimedColor=grabCandidate?.ready?palette.glow:palette.warn;
+      const bodyColor=selected
+        ?palette.warn
+        :(aimed?aimedColor:palette.ink);
+
+      ctx.save();
+      ctx.translate(b.position.x,b.position.y);
+      ctx.rotate(b.angle);
+
+      if(aimed && !selected){
+        ctx.save();
+        ctx.scale(1.08,1.12);
+        ctx.globalAlpha=.42;
+        drawCargoShape(type.shape,b.baseW,b.baseH,aimedColor,false);
+        ctx.restore();
+      }
+
+      drawCargoShape(
+        type.shape,
+        b.baseW,
+        b.baseH,
+        bodyColor,
+        aimed
+      );
+
+      const fontSize=Math.max(9,Math.min(13,b.baseW/5.2));
+      text(b.ascii,0,0,fontSize,bodyColor);
+
+      text(type.code,-b.baseW/2+6,-b.baseH/2+7,9,palette.dim,"left");
+      ctx.restore();
+    }
+  }
+
+  function drawHUDHints(){
+    const wind=Math.sin(performance.now()*.00045+level)*.5;
+    text(`VENTO ${wind>=0?">>":"<<"} ${Math.abs(wind).toFixed(1)}`,18,24,12,palette.dim,"left");
+    text(`GUINCHO ${Math.round(cableLength)}px`,W/2,24,12,palette.dim);
+    text(currentPhaseName,W/2,43,11,palette.dim);
+    if(attachedBlock){
+      text("CARGA PRESA",W-18,24,12,palette.warn,"right");
+    }else if(grabCandidate){
+      const status=grabCandidate.ready
+        ?`PEGA ${grabCandidate.label} // ESPAÇO`
+        :`MIRA ${grabCandidate.label} // APROXIME`;
+      text(
+        status,
+        W-18,
+        24,
+        11,
+        grabCandidate.ready?palette.glow:palette.warn,
+        "right"
+      );
+    }else{
+      text("GANCHO LIVRE",W-18,24,11,palette.dim,"right");
+    }
+  }
+
+  function render(time){
+    const sx=(Math.random()-.5)*cameraShake;
+    const sy=(Math.random()-.5)*cameraShake;
+    cameraShake*=.88;
+
+    ctx.save();
+    ctx.translate(sx,sy);
+    drawBackground(time);
+    drawTarget();
+    drawBlocks();
+    drawRope();
+    drawHook();
+    drawHeli();
+    drawHUDHints();
+    ctx.restore();
+  }
+
+  function setScreenControls(enabled,resetLevel=true){
+    screenControlsToggle.checked=enabled;
+    shell.classList.toggle("controls-on",enabled);
+    shell.classList.toggle("controls-off",!enabled);
+
+    if(!enabled){
+      touchInput={x:0,y:0,retract:false,extend:false};
+      joystickPointerId=null;
+      joystickKnob.style.transform="translate(0,0)";
+      winchUpBtn.classList.remove("active");
+      winchDownBtn.classList.remove("active");
+    }
+
+    requestAnimationFrame(()=>{
+      resize();
+      if(resetLevel) generateLevel(false);
+    });
+  }
+
+  function updateJoystickFromPointer(event){
+    const rect=joystick.getBoundingClientRect();
+    const centerX=rect.left+rect.width/2;
+    const centerY=rect.top+rect.height/2;
+    const maxRadius=rect.width*.32;
+    let dx=event.clientX-centerX;
+    let dy=event.clientY-centerY;
+    const distance=Math.hypot(dx,dy);
+
+    if(distance>maxRadius){
+      dx=dx/distance*maxRadius;
+      dy=dy/distance*maxRadius;
+    }
+
+    const normalizedX=dx/maxRadius;
+    const normalizedY=dy/maxRadius;
+    const deadZone=.11;
+
+    touchInput.x=Math.abs(normalizedX)<deadZone?0:normalizedX;
+    touchInput.y=Math.abs(normalizedY)<deadZone?0:normalizedY;
+    joystickKnob.style.transform=`translate(${dx}px,${dy}px)`;
+  }
+
+  function releaseJoystick(event){
+    if(
+      joystickPointerId!==null &&
+      event.pointerId!==undefined &&
+      event.pointerId!==joystickPointerId
+    ) return;
+
+    joystickPointerId=null;
+    touchInput.x=0;
+    touchInput.y=0;
+    joystickKnob.style.transform="translate(0,0)";
+    joystick.classList.remove("active");
+  }
+
+  function bindHoldButton(button,property){
+    const press=event=>{
+      event.preventDefault();
+      button.setPointerCapture?.(event.pointerId);
+      touchInput[property]=true;
+      button.classList.add("active");
+    };
+
+    const release=event=>{
+      event.preventDefault();
+      touchInput[property]=false;
+      button.classList.remove("active");
+    };
+
+    button.addEventListener("pointerdown",press);
+    button.addEventListener("pointerup",release);
+    button.addEventListener("pointercancel",release);
+    button.addEventListener("lostpointercapture",release);
+    button.addEventListener("contextmenu",event=>event.preventDefault());
+  }
+
+  function loop(now){
+    const dt=Math.min(33,now-lastTime||16.67);
+    lastTime=now;
+    applyWorldGravity();
+    applyRopePhysics(dt);
+    Engine.update(engine,dt);
+
+    // Aplicado depois da física para o rotor sempre ter autoridade
+    // sobre a gravidade e sobre a tensão do cabo.
+    control(dt);
+    updateGrabCandidate();
+    evaluateTarget(dt);
+    render(now);
+    requestAnimationFrame(loop);
+  }
+
+  addEventListener("keydown",e=>{
+    const k=e.key.toLowerCase();
+    keys[k]=true;
+    if([" ","w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"].includes(k)){
+      e.preventDefault();
+    }
+    if(k===" " && !e.repeat) toggleGrab();
+    if(k==="r" && !e.repeat) generateLevel(false);
+    if(k==="n" && !e.repeat) generateLevel(true);
+  });
+  addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+  joystick.addEventListener("pointerdown",event=>{
+    event.preventDefault();
+    joystickPointerId=event.pointerId;
+    joystick.setPointerCapture?.(event.pointerId);
+    joystick.classList.add("active");
+    updateJoystickFromPointer(event);
+  });
+  joystick.addEventListener("pointermove",event=>{
+    if(event.pointerId!==joystickPointerId) return;
+    event.preventDefault();
+    updateJoystickFromPointer(event);
+  });
+  joystick.addEventListener("pointerup",releaseJoystick);
+  joystick.addEventListener("pointercancel",releaseJoystick);
+  joystick.addEventListener("lostpointercapture",releaseJoystick);
+  joystick.addEventListener("contextmenu",event=>event.preventDefault());
+
+  bindHoldButton(winchUpBtn,"retract");
+  bindHoldButton(winchDownBtn,"extend");
+
+  grabTouchBtn.addEventListener("pointerdown",event=>{
+    event.preventDefault();
+    grabTouchBtn.classList.add("active");
+    toggleGrab();
+  });
+  const releaseGrab=()=>{
+    grabTouchBtn.classList.remove("active");
+  };
+  grabTouchBtn.addEventListener("pointerup",releaseGrab);
+  grabTouchBtn.addEventListener("pointercancel",releaseGrab);
+  grabTouchBtn.addEventListener("pointerleave",releaseGrab);
+  grabTouchBtn.addEventListener("contextmenu",event=>event.preventDefault());
+
+  screenControlsToggle.addEventListener("change",()=>{
+    setScreenControls(screenControlsToggle.checked,true);
+  });
+
+  let resizeTimer=null;
+  addEventListener("resize",()=>{
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(()=>{
+      resize();
+      generateLevel(false);
+    },120);
+  });
+
+  newBtn.addEventListener("click",()=>generateLevel(true));
+
+  const likelyTouchDevice=
+    matchMedia("(pointer: coarse)").matches ||
+    navigator.maxTouchPoints>0;
+  setScreenControls(likelyTouchDevice,false);
+  resize();
+  generateLevel(false);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
